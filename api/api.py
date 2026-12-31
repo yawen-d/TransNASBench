@@ -75,7 +75,7 @@ class TransNASBenchAPI(object):
             if mode == 'final':
                 return metric_list[-1]
             elif mode == 'best':
-                return max(metric_list)
+                return max(metric_list) if self._higher_is_better(metric) else min(metric_list)
             elif mode == 'list':
                 return metric_list
             else:
@@ -112,7 +112,10 @@ class TransNASBenchAPI(object):
         assert metric in self.metrics_dict[task], \
             f"metric {metric} is not available for task {task}! Must in {self.metrics_dict[task]}!"
         metric_list = self.get_single_metric(arch, task, metric, mode="list")
-        best_epoch = max(range(len(metric_list)), key=lambda i: metric_list[i])  # return argmax
+        if self._higher_is_better(metric):
+            best_epoch = max(range(len(metric_list)), key=lambda i: metric_list[i])  # return argmax
+        else:
+            best_epoch = min(range(len(metric_list)), key=lambda i: metric_list[i])  # return argmin
         best_ep_status = self.get_epoch_status(arch, task, epoch=best_epoch)
         return best_ep_status
 
@@ -123,7 +126,12 @@ class TransNASBenchAPI(object):
     def get_best_archs(self, task, metric, search_space, topk=1):
         arch_list = self.get_arch_list(search_space=search_space)
         tuple_list = list(map(lambda arch: (self.get_single_metric(arch, task, metric, mode="best"), arch), arch_list))
-        return sorted(tuple_list, reverse=True)[:topk]
+        return sorted(tuple_list, reverse=self._higher_is_better(metric))[:topk]
+
+    @staticmethod
+    def _higher_is_better(metric):
+        # losses (e.g. 'valid_loss', 'valid_l1_loss') are better when lower; 'neg_loss' is already negated
+        return 'loss' not in metric or 'neg_loss' in metric
 
     def _gen_arch2space(self, all_arch_dict):
         result = {}
